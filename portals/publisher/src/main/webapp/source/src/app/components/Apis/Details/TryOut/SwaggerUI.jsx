@@ -21,6 +21,7 @@ import PropTypes from 'prop-types';
 import 'swagger-ui-react/swagger-ui.css';
 import './swagger-ui-overrides.css';
 import SwaggerUILib from 'swagger-ui-react';
+import CONSTS from 'AppData/Constants';
 
 const disableAuthorizeAndInfoPlugin = function () {
     return {
@@ -53,7 +54,9 @@ const SwaggerUI = (props) => {
         requestInterceptor: (req) => {
             const { url } = req;
             const { context, version } = api;
-            const patternToCheck = `${context}/${version}/*`;
+            // Same base as the Try Out server URL: a platform gateway serves the context without the version.
+            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY ? '' : `/${version}`;
+            const patternToCheck = `${context}${versionSuffix}/*`;
             const accessToken = accessTokenProviderRef.current();
             if (accessToken) {
                 req.headers[authorizationHeader] = accessToken;
