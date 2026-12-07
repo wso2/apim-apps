@@ -252,6 +252,8 @@ const TryOutConsole = () => {
             if (selectedDeploymentVhost.httpContext && !selectedDeploymentVhost.httpContext.startsWith('/')) {
                 pathSeparator = '/';
             }
+            // A platform gateway serves the context exactly as stored, so the version is not appended again.
+            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY ? '' : `/${api.version}`;
             oasCopy = cloneDeep(oasDefinition); // If not we are directly mutating the state
             if (oasDefinition.openapi) { // Assumed as OAS 3.x definition
                 const unfilteredServers = api.transport.map((transport) => {
@@ -263,7 +265,7 @@ const TryOutConsole = () => {
                     if (transportPort !== -1) {
                         const baseURL = `${transport}://${selectedDeployment.vhost}:${transportPort}`;
                         let url = `${baseURL}${pathSeparator}`
-                            + `${selectedDeploymentVhost.httpContext}${api.context}/${api.version}`;
+                            + `${selectedDeploymentVhost.httpContext}${api.context}${versionSuffix}`;
                         if (`${api.context}`.includes('{version}')) {
                             url = `${baseURL}${pathSeparator}`
                                 + `${selectedDeploymentVhost.httpContext}${api.context}`
@@ -288,7 +290,7 @@ const TryOutConsole = () => {
                 let basePath;
 
                 basePath = `${pathSeparator}${selectedDeploymentVhost.
-                    httpContext}${api.context}/${api.version}`;
+                    httpContext}${api.context}${versionSuffix}`;
 
                 if (`${api.context}`.includes('{version}')) {
                     basePath = `${pathSeparator}${selectedDeploymentVhost
