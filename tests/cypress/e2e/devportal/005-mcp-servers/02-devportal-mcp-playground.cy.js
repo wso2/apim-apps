@@ -81,24 +81,25 @@ describe("devportal-005-02 : DevPortal MCP Playground — connect and invoke a t
             // BEFORE ever visiting a page that fetches it, instead of racing a fixed
             // sleep against the backend or checking after the SPA has already cached
             // a stale (empty) copy.
-            const waitForMcpEndpointUrl = (retriesLeft) => {
-                if (retriesLeft === undefined) retriesLeft = 15;
-                return Utils.getApiToken().then((token) => cy.request({
+            // Plain cy.* chains only (no Utils.getApiToken(), which returns a
+            // Cypress.Promise and must not be mixed with queued cy commands).
+            const waitForMcpEndpointUrl = (retriesLeft = 15) => cy.getCookie('WSO2_AM_TOKEN_1_Default').then((p1) => cy.getCookie('AM_ACC_TOKEN_DEFAULT_P2').then((p2) => {
+                expect(p1 && p1.value && p2 && p2.value, 'devportal auth cookies').to.be.ok;
+                return cy.request({
                     method: 'GET',
                     url: `${Cypress.config().baseUrl}/api/am/devportal/v3/mcp-servers/${mcpId}`,
-                    auth: { bearer: token },
+                    auth: { bearer: `${p1.value}${p2.value}` },
                     failOnStatusCode: false,
                 }).then((resp) => {
                     const endpointURLs = (resp.body && resp.body.endpointURLs) || [];
                     const defaultEnv = endpointURLs.find((e) => e.environmentName === 'Default');
                     const ready = !!(defaultEnv && defaultEnv.URLs && (defaultEnv.URLs.https || defaultEnv.URLs.http));
                     if (!ready && retriesLeft > 0) {
-                        cy.wait(1000);
-                        return waitForMcpEndpointUrl(retriesLeft - 1);
+                        return cy.wait(1000).then(() => waitForMcpEndpointUrl(retriesLeft - 1));
                     }
-                    return ready;
-                }));
-            };
+                    return cy.wrap(ready, { log: false });
+                });
+            }));
             waitForMcpEndpointUrl().then((ready) => {
                 expect(ready, 'MCP server endpoint URL should be populated before opening the playground').to.be.true;
             });
@@ -212,7 +213,37 @@ describe("devportal-005-02 : DevPortal MCP Playground — connect and invoke a t
             }
         };
 
-        cy.deleteApp(appName);
+        // Delete the application over REST with the still-logged-in devportal session's
+        // own token: looks the app up by name (up to 100, not just the first UI page)
+        // and doesn't depend on the list's render timing. Falls back to the UI command
+        // if the token or lookup isn't usable.
+        cy.getCookie('WSO2_AM_TOKEN_1_Default').then((p1) => cy.getCookie('AM_ACC_TOKEN_DEFAULT_P2').then((p2) => {
+            if (!(p1 && p1.value && p2 && p2.value)) {
+                cy.deleteApp(appName);
+                return;
+            }
+            const auth = { bearer: `${p1.value}${p2.value}` };
+            cy.request({
+                method: 'GET',
+                url: `${baseUrl}/api/am/devportal/v3/applications?limit=100&query=${encodeURIComponent(appName)}`,
+                auth,
+                failOnStatusCode: false,
+            }).then((appsResp) => {
+                if (appsResp.status !== 200) {
+                    cy.deleteApp(appName);
+                    return;
+                }
+                const app = ((appsResp.body && appsResp.body.list) || []).find((a) => a.name === appName);
+                if (app) {
+                    cy.request({
+                        method: 'DELETE',
+                        url: `${baseUrl}/api/am/devportal/v3/applications/${app.applicationId}`,
+                        auth,
+                        failOnStatusCode: false,
+                    });
+                }
+            });
+        }));
         deleteApiResources();
     });
 });
