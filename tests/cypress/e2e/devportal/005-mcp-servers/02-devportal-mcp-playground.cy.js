@@ -71,6 +71,38 @@ describe("devportal-005-02 : DevPortal MCP Playground — connect and invoke a t
             cy.logoutFromPublisher();
             cy.loginToDevportal(developer, password);
 
+            // MCPTryOut.jsx builds the playground URL straight from api.endpointURLs
+            // with no fallback ("undefined/mcp" if the "Default" environment entry
+            // isn't populated yet), and that field is only ever fetched once per page
+            // load - there's no in-page retry if it loses this race. Since this MCP
+            // server was only just deployed and published a few REST calls ago, poll
+            // the same field via REST (reusing the devportal session's own
+            // cookie-derived token, see Utils.getApiToken) until it's actually ready
+            // BEFORE ever visiting a page that fetches it, instead of racing a fixed
+            // sleep against the backend or checking after the SPA has already cached
+            // a stale (empty) copy.
+            const waitForMcpEndpointUrl = (retriesLeft) => {
+                if (retriesLeft === undefined) retriesLeft = 15;
+                return Utils.getApiToken().then((token) => cy.request({
+                    method: 'GET',
+                    url: `${Cypress.config().baseUrl}/api/am/devportal/v3/mcp-servers/${mcpId}`,
+                    auth: { bearer: token },
+                    failOnStatusCode: false,
+                }).then((resp) => {
+                    const endpointURLs = (resp.body && resp.body.endpointURLs) || [];
+                    const defaultEnv = endpointURLs.find((e) => e.environmentName === 'Default');
+                    const ready = !!(defaultEnv && defaultEnv.URLs && (defaultEnv.URLs.https || defaultEnv.URLs.http));
+                    if (!ready && retriesLeft > 0) {
+                        cy.wait(1000);
+                        return waitForMcpEndpointUrl(retriesLeft - 1);
+                    }
+                    return ready;
+                }));
+            };
+            waitForMcpEndpointUrl().then((ready) => {
+                expect(ready, 'MCP server endpoint URL should be populated before opening the playground').to.be.true;
+            });
+
             // Create an application and subscribe to the MCP server.
             cy.createApp(appName, appDescription);
             cy.visit(`/devportal/mcp-servers/${mcpId}/overview?tenant=carbon.super`, largeTimeout);
@@ -180,57 +212,7 @@ describe("devportal-005-02 : DevPortal MCP Playground — connect and invoke a t
             }
         };
 
-        // cy.request() only carries the browser's cookies, not the SPA's own bearer-token
-        // auth, so it can't authenticate against the devportal API as the developer.
-        // Obtain a real developer OAuth token via DCR + password grant instead.
-        cy.request({
-            method: 'POST',
-            url: `${baseUrl}/client-registration/v0.17/register`,
-            auth: { username: 'developer', password: 'test123' },
-            body: {
-                clientName: 'cleanup-tmp', owner: 'developer', grantType: 'password client_credentials', saasApp: true,
-            },
-            failOnStatusCode: false,
-        }).then((dcrResp) => {
-            const { clientId, clientSecret } = dcrResp.body || {};
-            if (!clientId) {
-                deleteApiResources();
-                return;
-            }
-            cy.request({
-                method: 'POST',
-                url: `${baseUrl}/oauth2/token`,
-                auth: { username: clientId, password: clientSecret },
-                form: true,
-                body: {
-                    grant_type: 'password', username: 'developer', password: 'test123', scope: 'apim:subscribe',
-                },
-                failOnStatusCode: false,
-            }).then((tokenResp) => {
-                const devToken = tokenResp.body && tokenResp.body.access_token;
-                if (!devToken) {
-                    deleteApiResources();
-                    return;
-                }
-                cy.request({
-                    method: 'GET',
-                    url: `${baseUrl}/api/am/devportal/v3/applications?limit=100`,
-                    auth: { bearer: devToken },
-                    failOnStatusCode: false,
-                }).then((appsResp) => {
-                    const app = (appsResp.body.list || []).find((a) => a.name === appName);
-                    if (!app) {
-                        deleteApiResources();
-                        return;
-                    }
-                    cy.request({
-                        method: 'DELETE',
-                        url: `${baseUrl}/api/am/devportal/v3/applications/${app.applicationId}`,
-                        auth: { bearer: devToken },
-                        failOnStatusCode: false,
-                    }).then(() => deleteApiResources());
-                });
-            });
-        });
+        cy.deleteApp(appName);
+        deleteApiResources();
     });
 });
