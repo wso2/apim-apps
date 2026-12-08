@@ -60,10 +60,10 @@ const MCPServerLanding = () => {
     const showAIGatewayToast = useAIGatewayRecommendationToast(TOAST_TYPES.MCP_SERVER);
 
     // Recommend the API Platform AI Gateway when the user starts creating an MCP Server:
-    // the MCP Server tab on the landing page ('/') or the create page ('/mcp-servers/create').
+    // the MCP Server landing page ('/' or '/mcp-servers') or the create page ('/mcp-servers/create').
     useEffect(() => {
         const path = location.pathname;
-        if (path === '/' || path.includes('/mcp-servers/create')) {
+        if (path === '/' || path === '/mcp-servers' || path.includes('/mcp-servers/create')) {
             showAIGatewayToast();
         }
     }, [location.pathname, showAIGatewayToast]);
