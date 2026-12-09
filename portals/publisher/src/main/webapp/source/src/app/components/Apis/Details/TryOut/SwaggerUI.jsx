@@ -58,7 +58,9 @@ const SwaggerUI = (props) => {
             // its context as stored; one created in the Publisher is served at the context plus the version.
             const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY && api.initiatedFromGateway
                 ? '' : `/${version}`;
-            const patternToCheck = `${context}${versionSuffix}/*`;
+            // A context template keeps a literal {version}; the Try Out server URL has the real one.
+            const resolvedContext = `${context}`.replaceAll('{version}', `${version}`);
+            const patternToCheck = `${resolvedContext}${versionSuffix}/*`;
             const accessToken = accessTokenProviderRef.current();
             if (accessToken) {
                 req.headers[authorizationHeader] = accessToken;
