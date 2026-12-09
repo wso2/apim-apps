@@ -252,8 +252,10 @@ const TryOutConsole = () => {
             if (selectedDeploymentVhost.httpContext && !selectedDeploymentVhost.httpContext.startsWith('/')) {
                 pathSeparator = '/';
             }
-            // A platform gateway serves the context exactly as stored, so the version is not appended again.
-            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY ? '' : `/${api.version}`;
+            // An API created on the platform gateway is served at its context exactly as stored, so the version
+            // is not appended again. One created in the Publisher is served at the context plus the version.
+            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY && api.initiatedFromGateway
+                ? '' : `/${api.version}`;
             oasCopy = cloneDeep(oasDefinition); // If not we are directly mutating the state
             if (oasDefinition.openapi) { // Assumed as OAS 3.x definition
                 const unfilteredServers = api.transport.map((transport) => {

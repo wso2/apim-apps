@@ -54,8 +54,10 @@ const SwaggerUI = (props) => {
         requestInterceptor: (req) => {
             const { url } = req;
             const { context, version } = api;
-            // Same base as the Try Out server URL: a platform gateway serves the context without the version.
-            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY ? '' : `/${version}`;
+            // Same base as the Try Out server URL. Only an API created on the platform gateway is served at
+            // its context as stored; one created in the Publisher is served at the context plus the version.
+            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY && api.initiatedFromGateway
+                ? '' : `/${version}`;
             const patternToCheck = `${context}${versionSuffix}/*`;
             const accessToken = accessTokenProviderRef.current();
             if (accessToken) {
