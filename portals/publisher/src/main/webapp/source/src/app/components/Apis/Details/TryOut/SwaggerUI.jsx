@@ -1,7 +1,7 @@
 /*
- * Copyright (c), WSO2 Inc. (http://www.wso2.org) All Rights Reserved.
+ * Copyright (c) 2019-2026, Choreo Labs LLC. (https://choreolabs.com).
  *
- * WSO2 Inc. licenses this file to you under the Apache License,
+ * Choreo Labs licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
  * in compliance with the License.
  * You may obtain a copy of the License at
@@ -11,7 +11,7 @@
  * Unless required by applicable law or agreed to in writing,
  * software distributed under the License is distributed on an
  * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
- * KIND, either express or implied. See the License for the
+ * KIND, either express or implied.  See the License for the
  * specific language governing permissions and limitations
  * under the License.
  */
@@ -21,6 +21,7 @@ import PropTypes from 'prop-types';
 import 'swagger-ui-react/swagger-ui.css';
 import './swagger-ui-overrides.css';
 import SwaggerUILib from 'swagger-ui-react';
+import CONSTS from 'AppData/Constants';
 
 const disableAuthorizeAndInfoPlugin = function () {
     return {
@@ -53,7 +54,13 @@ const SwaggerUI = (props) => {
         requestInterceptor: (req) => {
             const { url } = req;
             const { context, version } = api;
-            const patternToCheck = `${context}/${version}/*`;
+            // Same base as the Try Out server URL. Only an API created on the platform gateway is served at
+            // its context as stored; one created in the Publisher is served at the context plus the version.
+            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY && api.initiatedFromGateway
+                ? '' : `/${version}`;
+            // A context template keeps a literal {version}; the Try Out server URL has the real one.
+            const resolvedContext = `${context}`.replaceAll('{version}', `${version}`);
+            const patternToCheck = `${resolvedContext}${versionSuffix}/*`;
             const accessToken = accessTokenProviderRef.current();
             if (accessToken) {
                 req.headers[authorizationHeader] = accessToken;

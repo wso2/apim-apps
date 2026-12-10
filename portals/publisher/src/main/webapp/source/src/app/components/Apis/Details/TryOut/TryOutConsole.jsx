@@ -1,7 +1,7 @@
 /*
- * Copyright (c), WSO2 Inc. (http://www.wso2.org) All Rights Reserved.
+ * Copyright (c) 2019-2026, Choreo Labs LLC. (https://choreolabs.com).
  *
- * WSO2 Inc. licenses this file to you under the Apache License,
+ * Choreo Labs licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
  * in compliance with the License.
  * You may obtain a copy of the License at
@@ -11,7 +11,7 @@
  * Unless required by applicable law or agreed to in writing,
  * software distributed under the License is distributed on an
  * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
- * KIND, either express or implied. See the License for the
+ * KIND, either express or implied.  See the License for the
  * specific language governing permissions and limitations
  * under the License.
  */
@@ -252,6 +252,10 @@ const TryOutConsole = () => {
             if (selectedDeploymentVhost.httpContext && !selectedDeploymentVhost.httpContext.startsWith('/')) {
                 pathSeparator = '/';
             }
+            // An API created on the platform gateway is served at its context exactly as stored, so the version
+            // is not appended again. One created in the Publisher is served at the context plus the version.
+            const versionSuffix = api.gatewayType === CONSTS.API_PLATFORM_GATEWAY && api.initiatedFromGateway
+                ? '' : `/${api.version}`;
             oasCopy = cloneDeep(oasDefinition); // If not we are directly mutating the state
             if (oasDefinition.openapi) { // Assumed as OAS 3.x definition
                 const unfilteredServers = api.transport.map((transport) => {
@@ -263,7 +267,7 @@ const TryOutConsole = () => {
                     if (transportPort !== -1) {
                         const baseURL = `${transport}://${selectedDeployment.vhost}:${transportPort}`;
                         let url = `${baseURL}${pathSeparator}`
-                            + `${selectedDeploymentVhost.httpContext}${api.context}/${api.version}`;
+                            + `${selectedDeploymentVhost.httpContext}${api.context}${versionSuffix}`;
                         if (`${api.context}`.includes('{version}')) {
                             url = `${baseURL}${pathSeparator}`
                                 + `${selectedDeploymentVhost.httpContext}${api.context}`
@@ -288,7 +292,7 @@ const TryOutConsole = () => {
                 let basePath;
 
                 basePath = `${pathSeparator}${selectedDeploymentVhost.
-                    httpContext}${api.context}/${api.version}`;
+                    httpContext}${api.context}${versionSuffix}`;
 
                 if (`${api.context}`.includes('{version}')) {
                     basePath = `${pathSeparator}${selectedDeploymentVhost
