@@ -1839,6 +1839,7 @@
   "Apis.Details.Scopes.Scopes.scopes.enable.fine.gained.access.control": "Scopes enable fine-grained access control based on user roles.",
   "Apis.Details.Scopes.Scopes.table.header.actions": "Actions",
   "Apis.Details.Scopes.Scopes.table.header.description": "Description",
+  "Apis.Details.Scopes.Scopes.table.header.displayName": "Display Name",
   "Apis.Details.Scopes.Scopes.table.header.name": "Name",
   "Apis.Details.Scopes.Scopes.table.header.roles": "Roles",
   "Apis.Details.Scopes.Scopes.table.header.usages": "Used In",

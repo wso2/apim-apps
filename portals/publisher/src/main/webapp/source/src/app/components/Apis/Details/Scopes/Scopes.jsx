@@ -167,11 +167,16 @@ class Scopes extends React.Component {
         const { scopes } = api;
         const url = `${urlPrefix}${api.id}/scopes/create`;
         const editUrl = `${urlPrefix}${api.id}/scopes/edit`;
+        const displayNameHeader = intl.formatMessage({
+            id: 'Apis.Details.Scopes.Scopes.table.header.displayName',
+            defaultMessage: 'Display Name',
+        });
         const columns = [
             intl.formatMessage({
                 id: 'Apis.Details.Scopes.Scopes.table.header.name',
                 defaultMessage: 'Name',
             }),
+            displayNameHeader,
             intl.formatMessage({
                 id: 'Apis.Details.Scopes.Scopes.table.header.description',
                 defaultMessage: 'Description',
@@ -318,6 +323,7 @@ class Scopes extends React.Component {
         }).map((apiScope) => {
             const aScope = [];
             aScope.push(apiScope.scope.name);
+            aScope.push(apiScope.scope.displayName);
             aScope.push(apiScope.scope.description);
             aScope.push(apiScope.scope.bindings);
             const resources = api.operations && api.operations
