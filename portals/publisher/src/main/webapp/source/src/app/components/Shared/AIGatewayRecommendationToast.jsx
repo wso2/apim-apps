@@ -27,7 +27,7 @@ import Typography from '@mui/material/Typography';
 import InfoIcon from '@mui/icons-material/Info';
 import CloseIcon from '@mui/icons-material/Close';
 
-const AI_GATEWAY_DOCS_URL = 'https://choreolabs.com/documentation/ai-agent-management/ai-gateway/latest/overview/';
+const AI_GATEWAY_DOCS_URL = 'https://apim.docs.choreolabs.com/en/latest/ai-gateway/choreo-ai-gateway/';
 
 // Clicking any of these anywhere on the page (the user moving on) closes the toast.
 const DISMISS_ON_CLICK_SELECTOR = 'button, a[href], [role="button"]';
