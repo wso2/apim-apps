@@ -17,7 +17,7 @@
  */
 
 import React, {
-    useEffect, useState, useRef,
+    useEffect, useLayoutEffect, useState, useRef,
 } from 'react';
 import { styled } from '@mui/material/styles';
 import { FormattedMessage } from 'react-intl';
@@ -48,6 +48,7 @@ import Api from '../../../data/api';
 import Application from '../../../data/Application';
 import CONSTANTS from '../../../data/Constants';
 import SelectAppPanel from './SelectAppPanel';
+import getEligibleKeyManagers from './getEligibleKeyManagers';
 import { isMultipleClientSecretsEnabled } from 'AppComponents/Shared/AppsAndKeys/Secrets/util';
 import Alert from 'AppComponents/Shared/Alert';
 import isPlatformGatewayApi from '../../Apis/Details/ApiConsole/platformGateway';
@@ -174,8 +175,7 @@ function TryOutController(props) {
         sandboxApiKey, environmentObject, setURLs, setAdvAuthHeader, setAdvAuthHeaderValue, advAuthHeader,
         advAuthHeaderValue, setSelectedEndpoint, selectedEndpoint, api, URLs, onConfigChange,
     } = props;
-    let { selectedKeyManager } = props;
-    selectedKeyManager = selectedKeyManager || 'Resident Key Manager';
+    const [preferredKeyManager, setPreferredKeyManager] = useState(props.selectedKeyManager || 'Resident Key Manager');
 
     const [showToken, setShowToken] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
@@ -184,9 +184,26 @@ function TryOutController(props) {
     const [subscriptions, setSubscriptions] = useState([]);
     const [allApplications, setAllApplications] = useState(null);
     const [selectedApplication, setSelectedApplication] = useState([]);
-    const [keyManagers, setKeyManagers] = useState([]);
-    const [selectedKMObject, setSelectedKMObject] = useState(null);
-    const [ksGenerated, setKSGenerated] = useState(false);
+    const [keyManagers, setKeyManagers] = useState(null);
+    const eligibleKeyManagers = getEligibleKeyManagers(keyManagers || [], api.keyManagers);
+    const selectedKMObject = eligibleKeyManagers.find((km) => km.name === preferredKeyManager) || eligibleKeyManagers[0];
+    const selectedKeyManager = selectedKMObject?.name;
+    const tokenRequest = useRef(null);
+    useLayoutEffect(() => {
+        if (tokenRequest.current) {
+            setIsUpdating(false);
+        }
+        tokenRequest.current = null;
+        return () => {
+            if (tokenRequest.current) tokenRequest.current.cancelled = true;
+        };
+    }, [selectedApplication, selectedKeyManager, selectedKeyType]);
+
+    const managersLoaded = keyManagers !== null;
+    const [loadedKey, setLoadedKey] = useState(null);
+    const selectedKey = loadedKey && loadedKey.application === selectedApplication && loadedKey.manager === selectedKeyManager
+        && loadedKey.key.keyType === selectedKeyType ? loadedKey.key : null;
+    const ksGenerated = Boolean(selectedKey?.consumerKey);
     const [showMoreGWUrls, setShowMoreGWUrls] = useState(false);
     const [tokenValue, setTokenValue] = useState('');
     const [consumerSecret, setConsumerSecret] = useState('');
@@ -212,13 +229,32 @@ function TryOutController(props) {
     };
 
     useEffect(() => {
+        if (api.lifeCycleStatus) {
+            restApi.getKeyManagers()
+                .then((response) => setKeyManagers(response.body.list))
+                .catch((error) => {
+                    setKeyManagers([]);
+                    if (error.status === 404) {
+                        setNotFound(true);
+                    }
+                });
+        }
+    }, []);
+
+    useEffect(() => {
+        if (setSelectedKeyManager && selectedKeyManager && selectedKeyManager !== props.selectedKeyManager) {
+            setSelectedKeyManager(selectedKeyManager, false);
+        }
+    }, [selectedKeyManager]);
+
+    useEffect(() => {
         let subscriptionsList;
         let appList;
         let newSelectedApplication;
         let keys;
         let selectedKeyTypes = 'PRODUCTION';
         let accessToken;
-        if (api.lifeCycleStatus) {
+        if (api.lifeCycleStatus && managersLoaded) {
             if (isSubValidationDisabled) {
                 const promiseAllApplications = Application.all(100, 0, 'asc', 'name', '');
                 promiseAllApplications.then((appResponse) => {
@@ -285,12 +321,15 @@ function TryOutController(props) {
                                     selectedKeyTypes = 'PRODUCTION';
                                     ({ accessToken } = appKeys.get(selectedKeyManager).token);
                                 }
+                                if (subscriptionsList[0].status === 'PROD_ONLY_BLOCKED') {
+                                    selectedKeyTypes = 'SANDBOX';
+                                }
+                                setSelectedKeyType(selectedKeyTypes, false);
                                 setSelectedApplication(newSelectedApplication);
                                 setSubscriptions(subscriptionsList);
                                 setKeys(appKeys);
                                 setSelectedEnvironment(selectedEnvironment, false);
-                                setSelectedKeyType(selectedKeyTypes, false);
-                                if (selectedKeyType === 'PRODUCTION') {
+                                if (selectedKeyTypes === 'PRODUCTION') {
                                     setProductionAccessToken(accessToken);
                                 } else {
                                     setSandboxAccessToken(accessToken);
@@ -329,28 +368,8 @@ function TryOutController(props) {
                     setNotFound(true);
                 }
             });
-            const promisedKeyManagers = restApi.getKeyManagers();
-            promisedKeyManagers
-                .then((response) => {
-                    const responseKeyManagerList = [];
-                    response.body.list.map((item) => responseKeyManagerList.push(item));
-                    setKeyManagers(responseKeyManagerList);
-                    const filteredKMs = (responseKeyManagerList.filter((km) => km.name === selectedKeyManager));
-                    if (filteredKMs && filteredKMs.length > 0) {
-                        setSelectedKMObject(filteredKMs[0]);
-                    }
-                })
-                .catch((error) => {
-                    if (process.env.NODE_ENV !== 'production') {
-                        console.log(error);
-                    }
-                    const { status } = error;
-                    if (status === 404) {
-                        setNotFound(true);
-                    }
-                });
         }
-    }, []);
+    }, [managersLoaded]);
 
     /**
      * Generate access token
@@ -359,6 +378,8 @@ function TryOutController(props) {
         const secret = (typeof secretOverride === 'string') ? secretOverride : consumerSecret;
         if (api.lifeCycleStatus) {
             setIsUpdating(true);
+            const request = { cancelled: false };
+            tokenRequest.current = request;
             const applicationPromise = Application.get(selectedApplication);
             applicationPromise
                 .then((application) => application.generateToken(
@@ -371,6 +392,8 @@ function TryOutController(props) {
                     secret
                 ))
                 .then((response) => {
+                    if (request.cancelled || tokenRequest.current !== request) return;
+                    tokenRequest.current = null;
                     console.log('token generated successfully ' + response);
                     setShowToken(false);
                     if (selectedKeyType === 'PRODUCTION') {
@@ -382,6 +405,8 @@ function TryOutController(props) {
                     setIsUpdating(false);
                 })
                 .catch((error) => {
+                    if (request.cancelled || tokenRequest.current !== request) return;
+                    tokenRequest.current = null;
                     console.error(error);
                     const { status } = error;
                     if (status === 404) {
@@ -439,7 +464,7 @@ function TryOutController(props) {
      * Load the selected application information
      * @memberof TryOutController
      */
-    function updateApplication() {
+    function updateApplication(isCurrent) {
         if (api.lifeCycleStatus) {
             if (selectedApplication == null || String(selectedApplication).trim() === '') {
                 return;
@@ -450,7 +475,7 @@ function TryOutController(props) {
                 if (allApplications !== null && allApplications.length !== 0 && selectedApplication.length !== 0) {
                     if (allApplications.find((app) => app.applicationId
                         === selectedApplication).status === 'PROD_ONLY_BLOCKED') {
-                        setSelectedKeyType(selectedKeyType, false);
+                        setSelectedKeyType('SANDBOX', false);
                         keyType = 'SANDBOX';
                     } else {
                         keyType = selectedKeyType;
@@ -460,7 +485,7 @@ function TryOutController(props) {
                 if (subscriptions !== null && subscriptions.length !== 0 && selectedApplication.length !== 0) {
                     if (subscriptions.find((sub) => sub.applicationId
                         === selectedApplication).status === 'PROD_ONLY_BLOCKED') {
-                        setSelectedKeyType(selectedKeyType, false);
+                        setSelectedKeyType('SANDBOX', false);
                         keyType = 'SANDBOX';
                     } else {
                         keyType = selectedKeyType;
@@ -472,23 +497,26 @@ function TryOutController(props) {
                     return application.getKeys(keyType || 'PRODUCTION');
                 })
                 .then((appKeys) => {
+                    if (!isCurrent()) {
+                        return;
+                    }
                     const selectedKeys = appKeys.get(selectedKeyManager);
                     if (selectedKeys && selectedKeys.keyType === selectedKeyType) {
                         ({ accessToken } = selectedKeys.token);
                     }
-                    if (selectedKeys && selectedKeys.keyType === 'PRODUCTION') {
+                    if (selectedKeyType === 'PRODUCTION') {
                         setProductionAccessToken(accessToken);
-                    } else if (selectedKeys && selectedKeys.keyType === 'SANDBOX') {
+                    } else {
                         setSandboxAccessToken(accessToken);
                     }
-                    if (selectedKeys && selectedKeys.consumerKey && selectedKeys.consumerKey !== '') {
-                        setKSGenerated(true);
-                    } else {
-                        setKSGenerated(false);
-                    }
+                    setLoadedKey(selectedKeys
+                        ? { application: selectedApplication, manager: selectedKeyManager, key: selectedKeys } : null);
                     setKeys(appKeys);
                 })
                 .catch((err) => {
+                    if (!isCurrent()) {
+                        return;
+                    }
                     if (process.env.NODE_ENV !== 'production') {
                         // eslint-disable-next-line no-console
                         console.warn('TryOutController: could not load application keys', err);
@@ -498,7 +526,7 @@ function TryOutController(props) {
                     setSandboxAccessToken('');
                     setProductionApiKey('');
                     setSandboxApiKey('');
-                    setKSGenerated(false);
+                    setLoadedKey(null);
                     setConsumerSecret('');
                     setShowToken(false);
                     handleAccessTokenChange({ newAccessToken: '' });
@@ -507,8 +535,10 @@ function TryOutController(props) {
     }
 
     useEffect(() => {
-        updateApplication();
-    }, [selectedApplication, selectedKeyType, selectedEnvironment, securitySchemeType]);
+        let current = true;
+        updateApplication(() => current);
+        return () => { current = false; };
+    }, [selectedApplication, selectedKeyType, selectedEnvironment, securitySchemeType, selectedKeyManager, subscriptions, allApplications]);
 
     useEffect(() => {
         if (onConfigChange) {
@@ -550,15 +580,15 @@ function TryOutController(props) {
                 setConsumerSecret('');
                 break;
             case 'selectedKeyManager':
-                setSelectedKeyManager(value, true, selectedApplication);
+                setPreferredKeyManager(value);
+                setLoadedKey(null);
+                setProductionAccessToken('');
+                setSandboxAccessToken('');
+                handleAccessTokenChange({ newAccessToken: '' });
                 setConsumerSecret('');
                 break;
             case 'selectedKeyType':
-                if (!productionAccessToken || !sandboxAccessToken) {
-                    setSelectedKeyType(value, true, selectedApplication);
-                } else {
-                    setSelectedKeyType(value, false, selectedApplication);
-                }
+                setSelectedKeyType(value, false);
                 break;
             case 'securityScheme':
                 setSecurityScheme(value);
@@ -671,42 +701,6 @@ function TryOutController(props) {
         <Root>
             <Grid x={12} md={6} className={classes.centerItems}>
                 <Box>
-                    {securitySchemeType !== 'TEST' && (!api.advertiseInfo || !api.advertiseInfo.advertised) 
-                        && (api.gatewayVendor === 'wso2' || !api.gatewayVendor) && (
-                        <>
-                            <Box mb={1}>
-                                <Typography variant='body1'>
-                                    <Box display='flex' alignItems='center'>
-                                        {(keyManagers.length > 1 && selectedKMObject && selectedKMObject.enabled) && (
-                                            <FormattedMessage
-                                                id='Apis.Details.ApiConsole.TryOutController.default.km.msg.one'
-                                                defaultMessage='The Resident Key Manager is selected for try out console.'
-                                            />
-                                        )}
-                                        {(selectedKMObject && !selectedKMObject.enabled) && (
-                                            <>
-                                                <WarningIcon className={classes.warningIcon} />
-                                                <div>
-                                                    <FormattedMessage
-                                                        id='Apis.Details.ApiConsole.TryOutController.default.km.msg.two'
-                                                        defaultMessage={'Try it console is only accessible via the default key manager.'
-                                        + 'But the default key manager is disabled at the moment.'}
-                                                    />
-                                                </div>
-                                            </>
-                                        )}
-                                        {(selectedKMObject && selectedKMObject.length === 0) && (
-                                            <FormattedMessage
-                                                id='Apis.Details.ApiConsole.TryOutController.default.km.msg.three'
-                                                defaultMessage={'Try it console is only accessible via the default key manager.'
-                                        + 'Something went wrong while selecting the default Key manager.'}
-                                            />
-                                        )}
-                                    </Box>
-                                </Typography>
-                            </Box>
-                        </>
-                    )}
                     {((isApiKeyEnabled || isBasicAuthEnabled || isOAuthEnabled) && showSecurityType)
                         && (!api.advertiseInfo || !api.advertiseInfo.advertised) 
                         && (api.gatewayVendor === 'wso2' || !api.gatewayVendor) && (
@@ -794,7 +788,8 @@ function TryOutController(props) {
                                 selectedApplication={selectedApplication}
                                 selectedKeyManager={selectedKeyManager}
                                 selectedKeyType={selectedKeyType}
-                                keyManagers={keyManagers}
+                                keyManagers={securitySchemeType === 'OAUTH' && isOAuthEnabled ? eligibleKeyManagers : []}
+                                keyManagerDisabled={isUpdating}
                             />
                         )}
                     {subscriptions && subscriptions.length === 0 && securitySchemeType !== 'TEST'
@@ -817,7 +812,7 @@ function TryOutController(props) {
                                 </Box>
                             </Grid>
                         ) : (
-                            (!ksGenerated && securitySchemeType === 'OAUTH') && (!api.advertiseInfo
+                            (managersLoaded && !ksGenerated && securitySchemeType === 'OAUTH') && (!api.advertiseInfo
                                 || !api.advertiseInfo.advertised) && (api.gatewayVendor === 'wso2' || !api.gatewayVendor)
                                 && !isPlatformGateway && (
                                 <Grid x={8} md={6} className={classes.tokenType} item>
@@ -826,12 +821,19 @@ function TryOutController(props) {
                                             <Box display='flex'>
                                                 <WarningIcon className={classes.warningIcon} />
                                                 <div>
-                                                    <FormattedMessage
-                                                        id='Apis.Details.ApiConsole.ApiConsole.keys.not.generated'
-                                                        defaultMessage={'Consumer key and secret not generated for the selected'
-                                                                + ' application on the {what} environment. '}
-                                                        values={{ what: selectedKeyType }}
-                                                    />
+                                                    {selectedKMObject ? (
+                                                        <FormattedMessage
+                                                            id='Apis.Details.ApiConsole.ApiConsole.keys.not.generated'
+                                                            defaultMessage={'Consumer key and secret not generated for the selected'
+                                                                    + ' application on the {what} environment. '}
+                                                            values={{ what: selectedKeyType }}
+                                                        />
+                                                    ) : (
+                                                        <FormattedMessage
+                                                            id='api.console.key.manager.unavailable'
+                                                            defaultMessage='No key manager is available for token generation on this API.'
+                                                        />
+                                                    )}
                                                 </div>
                                             </Box>
                                         </Typography>
@@ -1044,7 +1046,9 @@ function TryOutController(props) {
                                             className={classes.genKeyButton}
                                             disabled={!user
                                                 || (subscriptions && subscriptions.length === 0 && !isSubValidationDisabled)
-                                                || (!ksGenerated && securitySchemeType === 'OAUTH')
+                                                || (securitySchemeType === 'OAUTH' && (!ksGenerated
+                                                    || (selectedKey.supportedGrantTypes !== undefined
+                                                        && !selectedKey.supportedGrantTypes?.includes('client_credentials'))))
                                                 || isUpdating}
                                             id='gen-test-key'
                                         >

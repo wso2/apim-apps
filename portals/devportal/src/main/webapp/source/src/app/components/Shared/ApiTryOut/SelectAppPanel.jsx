@@ -41,7 +41,7 @@ const SelectAppPanel = (props) => {
     } = props;
 
     const {
-        subscriptions, handleChanges, allApplications,
+        subscriptions, handleChanges, allApplications, keyManagers, selectedKeyManager, keyManagerDisabled,
     } = props;
 
     /**
@@ -137,6 +137,25 @@ const SelectAppPanel = (props) => {
                     </TextField>
                 )}
             </Grid>
+            {keyManagers.length > 1 && (
+                <Grid item xs={12} md={6} className={classes.centerItems}>
+                    <TextField
+                        fullWidth
+                        select
+                        name='selectedKeyManager'
+                        label={<FormattedMessage id='api.console.key.manager' defaultMessage='Key Manager' />}
+                        value={selectedKeyManager}
+                        onChange={handleChanges}
+                        disabled={keyManagerDisabled}
+                        margin='normal'
+                        variant='outlined'
+                    >
+                        {keyManagers.map((km) => (
+                            <MenuItem key={km.name} value={km.name}>{km.displayName || km.name}</MenuItem>
+                        ))}
+                    </TextField>
+                </Grid>
+            )}
             <Grid x={12} md={6} className={classes.centerItems}>
                 <Typography variant='h6' component='label' id='key-type' color='textSecondary' className={classes.tryoutHeading}>
                     <FormattedMessage
